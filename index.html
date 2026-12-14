@@ -289,6 +289,17 @@
 .aisay{color:var(--head);font-size:.95rem;line-height:1.45}
 .aibox pre.code{margin:8px 0 0}
 .aibox pre.rout{margin:8px 0 0;background:#1f2330;color:#e8e8e8;border-radius:10px;padding:10px 12px;font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre}
+/* v9.4 risposte aperte */
+.oarea{min-height:110px;resize:vertical;font-family:inherit;font-weight:600;font-size:1rem;line-height:1.4;text-align:left}
+.omodel{background:#eafbe0;border:2px solid #c8efb0;border-radius:16px;padding:10px 14px;margin:14px 0 10px}
+.omh{font-weight:800;color:var(--head);margin-bottom:4px}
+.omodel p{margin:4px 0 0}
+.ochk{background:#fff;border:2px solid var(--line,#e5e5e5);border-radius:16px;padding:10px 14px;margin:0 0 12px}
+.oci{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #f0f0f0;cursor:pointer}
+.oci:first-of-type{border-top:0}
+.oci input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--green)}
+.prevans{background:#fff8e6;border:2px solid #f6e3b0;border-radius:16px;padding:8px 14px;margin:0 0 10px}
+.prevans summary{font-weight:800;cursor:pointer}
 
 </style>
 </head>
@@ -3039,7 +3050,7 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
 /* ---------- stato ---------- */
-const def={xp:0,streak:0,lastDay:null,hearts:5,heartsTs:Date.now(),done:{},best:{},srs:{},srsG:{}};
+const def={xp:0,streak:0,lastDay:null,hearts:5,heartsTs:Date.now(),done:{},best:{},srs:{},srsG:{},otx:{}};
 let S=load();
 function load(){try{const r=JSON.parse(localStorage.getItem(APP.key))||(APP.oldKey&&JSON.parse(localStorage.getItem(APP.oldKey)));return r?Object.assign({},def,r):{...def}}catch(e){return {...def}}}
 function save(){try{localStorage.setItem(APP.key,JSON.stringify(S))}catch(e){}}
@@ -3062,7 +3073,7 @@ const nEx=u=>u.steps.filter(s=>s.t!=="teach").length;
    i calcoli e il codice da completare solo i primi 3: quando il codice lo scrive un'AI, conta soprattutto saper decidere e controllare.
    Nella coda di ripasso il giudizio passa per primo. Un nuovo errore riporta l'esercizio alla prima scatola. */
 const SRS_INT=[1,3,7,16,35],SRS_MAX=15;
-const srsGrad=st=>(st.t==="type"||st.t==="fill")?3:5;
+const srsGrad=st=>(st.t==="type"||st.t==="fill"||st.t==="open")?3:5;
 const STK=new Map(),STU=new Map();
 (()=>{const h=x=>{let v=5381;for(let i=0;i<x.length;i++)v=((v*33)^x.charCodeAt(i))>>>0;return v.toString(36)};
   FLAT.forEach(f=>{const seen={};f.u.steps.forEach(st=>{if(st.t==="teach")return;
@@ -3196,13 +3207,13 @@ function exOf(u){return u.steps.filter(st=>st.t!=="teach")}
 /* casi di studio: fuori dalla loro lezione (ripasso errori) mostrano lo scenario, e non entrano in checkpoint e allenamento */
 const isCase=u=>u.steps.some(st=>st.caso);
 function scen(st){if(!st.caso||!STU.has(st)||(C.i>=0&&FLAT[C.i].u===STU.get(st)))return"";const ss=STU.get(st).steps,t=ss.find(x=>x.t==="teach");
-  const prev=ss.slice(0,ss.indexOf(st)).filter(x=>x.ai&&x.ai.out).map(x=>`<div class="scenout">${x.ai.say?`<p>${x.ai.say}</p>`:""}<pre class="rout">${esc(x.ai.out)}</pre></div>`).join("");
+  const prev=ss.slice(0,ss.indexOf(st)).filter(x=>x.ai&&(x.ai.say||x.ai.out)).map(x=>`<div class="scenout">${x.ai.say?`<p>${x.ai.say}</p>`:""}${x.ai.out?`<pre class="rout">${esc(x.ai.out)}</pre>`:""}</div>`).join("");
   return t?`<details class="scen"><summary>📋 Lo scenario del caso${prev?" e i risultati dei passi precedenti":""}</summary>${t.body}${prev}</details>`:""}
 function startReview(){
   const due=srsDue();
   if(!due.length){const live=srsLive();const nx=live.map(([,e])=>e.due).sort()[0];
     toast(live.length?`Nessun errore da ripassare oggi. Ne hai ${live.length} in coda: il prossimo torna il ${fmtDay(nx)}.`:"Nessun errore da ripassare. Ogni esercizio che sbagli torna qui dopo 1, 3, 7, 16 e 35 giorni, finché non lo padroneggi.");return;}
-  const pri=k=>srsGrad(STBY.get(k))===5?0:1;
+  const pri=k=>{const x=STBY.get(k);return (srsGrad(x)===5||x.t==="open")?0:1};
   const sel=shuffle(due.sort((a,b)=>pri(a[0])-pri(b[0])||(a[1].due<b[1].due?-1:a[1].due>b[1].due?1:0)||b[1].lp-a[1].lp).slice(0,SRS_MAX).map(([k])=>STBY.get(k)));
   C={i:-1,id:"_srs",title:"Ripasso errori",steps:sel,from:sel.map(st=>"🧠 "+STU.get(st).title),s:0,correct:0,quiz:0,practice:false,srs:true};show("lesson");renderStep();
 }
@@ -3230,7 +3241,7 @@ function renderStep(){
     setFoot(`<button class="btn" id="go">Continua</button>`);
     $("go").onclick=()=>{C.s++;adv();};return;
   }
-  const typeKick=(st.caso?"🔬 Caso di studio · passo "+st.caso:st.ai?"🤖 Guida l'AI":{quiz:"Mettiti alla prova",match:"Abbina le coppie",order:"Metti in ordine",fill:"Completa il codice",type:"Scrivi la risposta"}[st.t])+(C.from&&C.from[C.s]?` · <span style="color:#999">${C.from[C.s]}</span>`:"");
+  const typeKick=(st.caso?"🔬 Caso di studio · passo "+st.caso:st.ai?"🤖 Guida l'AI":{quiz:"Mettiti alla prova",match:"Abbina le coppie",order:"Metti in ordine",fill:"Completa il codice",type:"Scrivi la risposta",open:"✍️ Con parole tue"}[st.t])+(C.from&&C.from[C.s]?` · <span style="color:#999">${C.from[C.s]}</span>`:"");
   if(st.t==="quiz"){
     const perm=st.fixed?st.opts.map((_,k)=>k):shuffle(st.opts.map((_,k)=>k));
     const opts=perm.map((ok,j)=>`<button class="opt ${/<figure/.test(st.opts[ok])?"has-fig":""}" data-k="${ok}"><span class="k">${String.fromCharCode(65+j)}</span>${st.opts[ok]}</button>`).join("");
@@ -3297,6 +3308,21 @@ function renderStep(){
       else{const norm=x=>String(x).toLowerCase().replace(/\s+/g,"").replace(/,/g,".");ok=st.accept.some(a=>norm(a)===norm(raw));}
       close(ok);};
   }
+  if(st.t==="open"){
+    /* risposta aperta: scrivi, confronta con la risposta modello, spunta i punti della lista che hai coperto (autovalutazione) */
+    const key=STK.get(st),prev=key&&S.otx&&S.otx[key],need=st.need||Math.max(1,st.check.length-1),MIN=20;
+    stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${scen(st)}${aiBox(st.ai)}<div class="q">${st.q}</div>${st.fig||""}${prev?`<details class="prevans"><summary>📝 La tua risposta dell'ultima volta</summary><p>${esc(prev)}</p></details>`:""}<textarea class="tin oarea" id="oin" rows="5" placeholder="${st.ph||"Scrivi qui con parole tue…"}"></textarea><div class="tmsg" id="tmsg">Scrivi almeno una frase, poi confronta con la risposta modello.</div><div id="ocmp"></div>`;
+    setFoot(`<button class="btn ghost skip" id="idk">Non lo so</button><button class="btn" id="check" disabled>Confronta</button>`);const oin=$("oin");
+    oin.oninput=()=>{$("check").disabled=oin.value.trim().length<MIN;};
+    const model=`<div class="omodel"><div class="omh">✅ Risposta modello</div><p>${st.model}</p></div>`;
+    $("idk").onclick=()=>{oin.disabled=true;$("check").disabled=true;$("idk").disabled=true;finish(false,Object.assign({},st,{why:model+(st.why||"")}));};
+    $("check").onclick=()=>{const txt=oin.value.trim();if(txt.length<MIN)return;oin.disabled=true;if(key){S.otx=S.otx||{};S.otx[key]=txt.length>2000?txt.slice(0,2000)+" […]":txt;save();}
+      $("tmsg").textContent="";
+      $("ocmp").innerHTML=`${model}<div class="ochk"><div class="omh">La tua risposta… (spunta quello che hai scritto davvero)</div>${st.check.map((c,i)=>`<label class="oci"><input type="checkbox" data-i="${i}"> <span>${c}</span></label>`).join("")}<p class="hint">Per superarlo servono almeno ${need} punti su ${st.check.length}.</p></div>`;
+      setFoot(`<button class="btn" id="oval">Valuta</button>`);$("ocmp").scrollIntoView({block:"start",behavior:"smooth"});
+      $("oval").onclick=()=>{const n=$("ocmp").querySelectorAll("input:checked").length;$("ocmp").querySelectorAll("input").forEach(x=>x.disabled=true);$("oval").disabled=true;
+        finish(n>=need,st,`(${n}/${st.check.length} punti)`);};};
+  }
 }
 /* numeri scritti in modi diversi: 1,5 · 1.5 · 20.000 · 20 000 · −3 · 18/24 · 84% · 1,1e3 · "1,5 t/ha".
    Regola unica: la virgola è decimale; il punto è separatore delle migliaia solo se seguito da gruppi di 3 cifre
@@ -3359,7 +3385,7 @@ function showSheet(ok,st,extra){let sh=$("sheet");if(!sh){sh=document.createElem
 /* lascia spazio sotto il contenuto e porta in vista le risposte colorate sopra il riquadro */
 function fitSheet(){const sh=$("sheet"),stage=$("stage");if(!sh||!sh.classList.contains("show"))return;
   stage.style.paddingBottom=(sh.offsetHeight+24)+"px";
-  const el=stage.querySelector(".opt.correct")||stage.querySelector(".opts,.mgrid,#ans,pre.code,.tin");if(!el)return;
+  const el=stage.querySelector(".opt.correct")||stage.querySelector(".ochk")||stage.querySelector(".opts,.mgrid,#ans,pre.code,.tin");if(!el)return;
   const pk=stage.querySelector(".opt.wrong");const r=el.getBoundingClientRect(),lim=innerHeight-sh.offsetHeight-12;
   let top=r.top,bot=r.bottom;if(pk){const q=pk.getBoundingClientRect();top=Math.min(top,q.top);bot=Math.max(bot,q.bottom);}
   if(bot>lim)window.scrollBy({top:Math.min(bot-lim,Math.max(0,top-70)),behavior:"smooth"});}
@@ -3397,7 +3423,7 @@ function show(v){
 function setTab(name){$("nav").querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===name));}
 $("nav").querySelectorAll(".tab").forEach(t=>t.onclick=()=>{setTab(t.dataset.tab);show(t.dataset.tab);if(t.dataset.tab==="home")renderPath();});
 $("quit").onclick=()=>{setTab("home");show("home");renderPath();hud();};
-$("reset").onclick=()=>{const r=$("root");r.innerHTML=`<div class="overlay"><div class="modal"><p style="font-weight:800;color:var(--head)">Azzerare tutti i progressi?</p><div style="display:flex;gap:10px"><button class="btn ghost" id="no">Annulla</button><button class="btn" style="background:var(--red);box-shadow:0 4px 0 var(--red-d)" id="yes">Azzera</button></div></div></div>`;$("no").onclick=()=>r.innerHTML="";$("yes").onclick=()=>{r.innerHTML="";S={...def,done:{},best:{},srs:{},srsG:{}};save();hud();show("profile");toast("Progressi azzerati.");};};
+$("reset").onclick=()=>{const r=$("root");r.innerHTML=`<div class="overlay"><div class="modal"><p style="font-weight:800;color:var(--head)">Azzerare tutti i progressi?</p><div style="display:flex;gap:10px"><button class="btn ghost" id="no">Annulla</button><button class="btn" style="background:var(--red);box-shadow:0 4px 0 var(--red-d)" id="yes">Azzera</button></div></div></div>`;$("no").onclick=()=>r.innerHTML="";$("yes").onclick=()=>{r.innerHTML="";S={...def,done:{},best:{},srs:{},srsG:{},otx:{}};save();hud();show("profile");toast("Progressi azzerati.");};};
 function toast(msg){const r=$("root");r.innerHTML=`<div class="overlay"><div class="modal"><p style="font-weight:800;color:var(--head)">${msg}</p><button class="btn blue" id="tok">Ok</button></div></div>`;$("tok").onclick=()=>r.innerHTML="";}
 $("sound").onclick=()=>{S.mute=!S.mute;save();soundBtn();if(!S.mute)snd(true);};soundBtn();
 renderPath();hud();show("home");

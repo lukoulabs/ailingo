@@ -283,6 +283,8 @@
 
 /* v9.3 Guida l'AI */
 .aibox{background:#f7efff;border:2px solid #e6d2fb;border-radius:16px;padding:12px 14px;margin:4px 0 14px}
+.scenout{margin-top:10px}.scenout pre.rout{font-size:12px;overflow-x:auto}
+.scen{background:#eef6ff;border:2px solid #cfe3fb;border-radius:16px;padding:10px 14px;margin:4px 0 14px;font-size:15px}.scen summary{font-weight:800;cursor:pointer;color:var(--blue)}.scen p{margin:8px 0 0}
 .aih{font-weight:800;color:var(--purple-d);font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
 .aisay{color:var(--head);font-size:.95rem;line-height:1.45}
 .aibox pre.code{margin:8px 0 0}
@@ -3015,6 +3017,7 @@ O("ai_capstone",4,"Valutarli criticamente",["Valutarli e correggere solo quelli 
    order {t:"order",q,lines:[...in ordine],extra?:[distrattori],why,ref,deep?}  riordina righe di codice/passi
    fill  {t:"fill",q,code:"... ___ ...",ans:[...],extra?:[...],why,ref,deep?}  completa il codice
    type  {t:"type",q,accept:[...]|num+tol,hint?,why,ref,deep?}  risposta scritta/numerica
+   caso:"k/n" = passo k di un caso di studio (un esperimento seguito dal disegno al report, una tappa per sezione).
    ai:{say,code?,out?} su qualunque esercizio = "Guida l'AI": l'assistente propone un piano, un codice R o mostra un output,
      e chi impara deve giudicarlo, interpretarlo o reindirizzarlo (competenze del pilota umano).
    "deep" (approfondimento HTML) si sblocca SOLO se rispondi giusto (meccanica HelloChinese). */
@@ -3185,11 +3188,16 @@ window.addEventListener("resize",()=>{if($("home").style.display!=="none")drawCo
 let C=null;
 function startUnit(i){const u=FLAT[i].u;C={i,id:u.id,title:u.title,steps:u.steps,s:0,correct:0,quiz:0,practice:false};show("lesson");renderStep();}
 function startPractice(){
-  const pool=[];FLAT.forEach(f=>{if(S.done[f.u.id])f.u.steps.forEach(st=>{if(st.t!=="teach")pool.push(st)})});
+  const pool=[];FLAT.forEach(f=>{if(S.done[f.u.id])f.u.steps.forEach(st=>{if(st.t!=="teach"&&!st.caso)pool.push(st)})});
   if(pool.length<4){toast("L'allenamento usa gli esercizi delle tappe già completate: completane almeno una!");return;}
   C={i:-1,id:"_practice",title:"Allenamento",steps:shuffle(pool).slice(0,8),s:0,correct:0,quiz:0,practice:true};show("lesson");renderStep();
 }
 function exOf(u){return u.steps.filter(st=>st.t!=="teach")}
+/* casi di studio: fuori dalla loro lezione (ripasso errori) mostrano lo scenario, e non entrano in checkpoint e allenamento */
+const isCase=u=>u.steps.some(st=>st.caso);
+function scen(st){if(!st.caso||!STU.has(st)||(C.i>=0&&FLAT[C.i].u===STU.get(st)))return"";const ss=STU.get(st).steps,t=ss.find(x=>x.t==="teach");
+  const prev=ss.slice(0,ss.indexOf(st)).filter(x=>x.ai&&x.ai.out).map(x=>`<div class="scenout">${x.ai.say?`<p>${x.ai.say}</p>`:""}<pre class="rout">${esc(x.ai.out)}</pre></div>`).join("");
+  return t?`<details class="scen"><summary>📋 Lo scenario del caso${prev?" e i risultati dei passi precedenti":""}</summary>${t.body}${prev}</details>`:""}
 function startReview(){
   const due=srsDue();
   if(!due.length){const live=srsLive();const nx=live.map(([,e])=>e.due).sort()[0];
@@ -3201,7 +3209,7 @@ function startReview(){
 function showTheory(u){const r=$("root");const cards=u.steps.filter(x=>x.t==="teach").map(x=>`<div class="teach"><div class="kick">${x.kick||"Impara"}</div><h2>${x.h}</h2>${x.body}</div>`).join("");
   r.innerHTML=`<div class="overlay"><div class="modal thm"><p class="thh">📖 ${u.title}</p>${cards}<button class="btn blue" id="thok">Torna all'esercizio</button></div></div>`;$("thok").onclick=()=>r.innerHTML="";}
 function startCheckpoint(si){
-  const mine=SECTIONS[si].units.filter(u=>exOf(u).length),prev=FLAT.filter(f=>f.si<si&&S.done[f.u.id]&&exOf(f.u).length).map(f=>f.u);
+  const mine=SECTIONS[si].units.filter(u=>exOf(u).length&&!isCase(u)),prev=FLAT.filter(f=>f.si<si&&S.done[f.u.id]&&exOf(f.u).length&&!isCase(f.u)).map(f=>f.u);
   const nOld=Math.min(CKOLD,prev.length),nNew=CKN-nOld,pick1=(u,j)=>{const ex=exOf(u),ai=ex.filter(x=>x.ai);return {st:shuffle(j<3&&ai.length?ai:ex)[0],u,old:false}};
   let fresh=shuffle(mine).map(pick1);
   if(fresh.length>nNew)fresh=fresh.slice(0,nNew);
@@ -3222,11 +3230,11 @@ function renderStep(){
     setFoot(`<button class="btn" id="go">Continua</button>`);
     $("go").onclick=()=>{C.s++;adv();};return;
   }
-  const typeKick=(st.ai?"🤖 Guida l'AI":{quiz:"Mettiti alla prova",match:"Abbina le coppie",order:"Metti in ordine",fill:"Completa il codice",type:"Scrivi la risposta"}[st.t])+(C.from&&C.from[C.s]?` · <span style="color:#999">${C.from[C.s]}</span>`:"");
+  const typeKick=(st.caso?"🔬 Caso di studio · passo "+st.caso:st.ai?"🤖 Guida l'AI":{quiz:"Mettiti alla prova",match:"Abbina le coppie",order:"Metti in ordine",fill:"Completa il codice",type:"Scrivi la risposta"}[st.t])+(C.from&&C.from[C.s]?` · <span style="color:#999">${C.from[C.s]}</span>`:"");
   if(st.t==="quiz"){
     const perm=st.fixed?st.opts.map((_,k)=>k):shuffle(st.opts.map((_,k)=>k));
     const opts=perm.map((ok,j)=>`<button class="opt ${/<figure/.test(st.opts[ok])?"has-fig":""}" data-k="${ok}"><span class="k">${String.fromCharCode(65+j)}</span>${st.opts[ok]}</button>`).join("");
-    stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${aiBox(st.ai)}<div class="q">${st.q}</div>${st.fig||""}<div class="opts ${st.grid?"optgrid":""}">${opts}</div>`;
+    stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${scen(st)}${aiBox(st.ai)}<div class="q">${st.q}</div>${st.fig||""}<div class="opts ${st.grid?"optgrid":""}">${opts}</div>`;
     setFoot(`<button class="btn" id="check" disabled>Verifica</button>`);
     let picked=null;
     stage.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{picked=+b.dataset.k;
@@ -3237,7 +3245,7 @@ function renderStep(){
   }
   if(st.t==="match"){
     const L=st.pairs.map((p,i)=>({i,t:p[0]})),Rr=shuffle(st.pairs.map((p,i)=>({i,t:p[1]})));let selL=null,selR=null,miss=0,okN=0;
-    stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${aiBox(st.ai)}<div class="q">${st.q||"Tocca un elemento a sinistra e il suo corrispondente a destra."}</div>${st.fig||""}<div class="mgrid"><div class="mcol">${L.map(x=>`<button class="mi" data-s="L" data-i="${x.i}">${x.t}</button>`).join("")}</div><div class="mcol">${Rr.map(x=>`<button class="mi" data-s="R" data-i="${x.i}">${x.t}</button>`).join("")}</div></div>`;
+    stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${scen(st)}${aiBox(st.ai)}<div class="q">${st.q||"Tocca un elemento a sinistra e il suo corrispondente a destra."}</div>${st.fig||""}<div class="mgrid"><div class="mcol">${L.map(x=>`<button class="mi" data-s="L" data-i="${x.i}">${x.t}</button>`).join("")}</div><div class="mcol">${Rr.map(x=>`<button class="mi" data-s="R" data-i="${x.i}">${x.t}</button>`).join("")}</div></div>`;
     hideFoot();
     const solved=new Set(),myC=C,myS=C.s;
     const tryPair=()=>{if(!selL||!selR)return;const a=selL,b=selR;selL=selR=null;
@@ -3255,7 +3263,7 @@ function renderStep(){
       let ansHtml;
       if(isFill){let bi=0;ansHtml=`<pre class="code">${esc(st.code).replace(/___/g,()=>{const p=placed[bi];const h=`<span class="blank ${p?"":"empty"}" data-b="${bi}">${p?esc(p.t):"____"}</span>`;bi++;return h})}</pre>`;}
       else ansHtml=`<div class="ans" id="ans">${placed.map((p,j)=>`<button class="chipb" data-j="${j}">${esc(p.t)}</button>`).join("")||'<span class="hint">Tocca le righe qui sotto nell\'ordine giusto.</span>'}</div>`;
-      stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${aiBox(st.ai)}<div class="q">${st.q}</div>${st.fig||""}${ansHtml}<div class="pool">${chips.map(c=>`<button class="chipb ${st.txt?"txt":""} ${placed.find(p=>p.k===c.k)?"used":""}" data-k="${c.k}">${esc(c.t)}</button>`).join("")}</div>`;
+      stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${scen(st)}${aiBox(st.ai)}<div class="q">${st.q}</div>${st.fig||""}${ansHtml}<div class="pool">${chips.map(c=>`<button class="chipb ${st.txt?"txt":""} ${placed.find(p=>p.k===c.k)?"used":""}" data-k="${c.k}">${esc(c.t)}</button>`).join("")}</div>`;
       stage.querySelectorAll(".pool .chipb").forEach(b=>b.onclick=()=>{const c=chips.find(x=>x.k===+b.dataset.k);if(isFill){const e=[...Array(nBl).keys()].find(i=>!placed[i]);if(e===undefined)return;placed[e]=c;}else placed.push(c);draw();});
       if(isFill)stage.querySelectorAll(".blank").forEach(b=>b.onclick=()=>{placed[+b.dataset.b]=undefined;draw();});
       else stage.querySelectorAll("#ans .chipb").forEach(b=>b.onclick=()=>{placed.splice(+b.dataset.j,1);draw();});
@@ -3271,7 +3279,7 @@ function renderStep(){
       finish(ok,fb);};
   }
   if(st.t==="type"){
-    stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${aiBox(st.ai)}<div class="q">${st.q}</div>${st.fig||""}<input class="tin" id="tin" autocomplete="off" enterkeyhint="done" placeholder="${st.ph||(st.num!=null?"Scrivi il numero, es. 0,25":"Scrivi qui…")}">${st.hint?`<div class="hint">💡 ${st.hint}</div>`:""}<div class="tmsg" id="tmsg"></div>`;
+    stage.innerHTML=`${header(typeKick,st.ai?"purple":null)}${scen(st)}${aiBox(st.ai)}<div class="q">${st.q}</div>${st.fig||""}<input class="tin" id="tin" autocomplete="off" enterkeyhint="done" placeholder="${st.ph||(st.num!=null?"Scrivi il numero, es. 0,25":"Scrivi qui…")}">${st.hint?`<div class="hint">💡 ${st.hint}</div>`:""}<div class="tmsg" id="tmsg"></div>`;
     setFoot(`<button class="btn ghost skip" id="idk">Non lo so</button><button class="btn" id="check" disabled>Verifica</button>`);const tin=$("tin");
     if(!matchMedia("(pointer:coarse)").matches)tin.focus();
     tin.onfocus=()=>setTimeout(()=>tin.scrollIntoView({block:"center",behavior:"smooth"}),300);

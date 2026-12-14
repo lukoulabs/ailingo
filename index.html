@@ -3050,7 +3050,7 @@ function renderPath(){
     const parts=sec.name.split(" · ");const nd=sec.units.filter(u=>S.done[u.id]).length;
     html+=`<div class="sec" style="background:var(--${sec.color})"><small>${parts[0]} · ${nd}/${sec.units.length}</small><b>${parts[1]||sec.name}</b>${sec.books?`<div class="books">📖 ${sec.books}</div>`:""}</div><div class="path">`;
     sec.units.forEach(u=>{
-      const idx=gi++;const done=!!S.done[u.id];const locked=idx>cur;const isCur=idx===cur;
+      const idx=gi++;const done=!!S.done[u.id];const locked=idx>cur&&!done;const isCur=idx===cur;
       const col=done?"gold":(locked?"lock":sec.color);
       html+=`<button class="node ${locked?'locked':''}" data-i="${idx}" style="transform:translateX(${WAVE[idx%WAVE.length]}px);color:var(--${sec.color})">
         ${isCur?'<span class="bubble">INIZIA</span>':''}
@@ -3063,7 +3063,7 @@ function renderPath(){
   $("path").innerHTML=html;
   $("path").querySelectorAll(".node").forEach(n=>n.onclick=()=>{
     const i=+n.dataset.i;
-    if(i>cur){toast("Completa prima le tappe precedenti.");return;}
+    if(i>cur&&!S.done[FLAT[i].u.id]){toast("Completa prima le tappe precedenti.");return;}
     if(S.hearts<=0){toast("Vite finite ❤️ — si ricaricano (1 ogni 20 min) oppure fai un Allenamento per recuperarne una.");return;}
     startUnit(i);
   });
